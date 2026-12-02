@@ -100,13 +100,21 @@ export function openTunnel(sshCfg, remoteHost, remotePort) {
       const server = net.createServer((socket) => {
         // Must attach before forwardOut — destroy(err) emits 'error' synchronously
         socket.on('error', () => {});
-        conn.forwardOut('127.0.0.1', 0, remoteHost, remotePort, (err, stream) => {
-          if (err) { socket.destroy(); return; }
-          socket.pipe(stream).pipe(socket);
-          stream.on('close', () => socket.destroy());
-          socket.on('close', () => stream.destroy());
-          stream.on('error', () => socket.destroy());
-        });
+        // forwardOut puede lanzar SÍNCRONAMENTE ("Error: Not connected") si el SSH
+        // ya se cayó: el callback `err` NO lo atrapa. Sin este try/catch quedaba
+        // como uncaught exception y mataba el proceso del bridge (crash-loop con
+        // launchd). Ver err log: "Error: Not connected at Client.forwardOut".
+        try {
+          conn.forwardOut('127.0.0.1', 0, remoteHost, remotePort, (err, stream) => {
+            if (err) { socket.destroy(); return; }
+            socket.pipe(stream).pipe(socket);
+            stream.on('close', () => socket.destroy());
+            socket.on('close', () => stream.destroy());
+            stream.on('error', () => socket.destroy());
+          });
+        } catch {
+          socket.destroy();
+        }
       });
 
       server.listen(0, '127.0.0.1', () => {
@@ -123,6 +131,14 @@ export function openTunnel(sshCfg, remoteHost, remotePort) {
       });
 
       server.on('error', (err) => { conn.end(); rej(err); });
+
+      // Si el SSH se cae/errorea DESPUÉS de 'ready', cerramos el server local:
+      // si no, cada nueva conexión entrante relanza forwardOut contra un túnel
+      // muerto. El DB client que apunte a este puerto fallará limpio (ECONNREFUSED)
+      // en vez de tumbar el bridge.
+      const closeServer = () => { try { server.close(); } catch {} };
+      conn.on('close', closeServer);
+      conn.on('error', closeServer);
     });
 
     conn.on('error', rej);
