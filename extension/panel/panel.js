@@ -805,8 +805,18 @@ function buildSql() {
 }
 
 // ── Detect source table ──
+// Quita comentarios SQL (-- línea y /* bloque */) para que la detección de tabla
+// no se rompa con el header por-tab (`-- conexión / db`) que anteponemos a cada
+// query nuevo. Sin esto, el SQL empezaba con un comentario y `^SELECT` fallaba:
+// se perdían el modo edición y la navegación FK de tabla única.
+function stripSqlComments(sql) {
+  return sql
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/--[^\n]*/g, ' ');
+}
+
 function detectSourceTable(sql) {
-  const clean = sql.trim().replace(/;?\s*$/, '');
+  const clean = stripSqlComments(sql).trim().replace(/;?\s*$/, '');
   if (/\b(JOIN|GROUP\s+BY|HAVING|UNION)\b/i.test(clean)) return null;
   const m = clean.match(/^SELECT\b.+?\bFROM\s+[`"']?(\w+)[`"']?/is);
   return m ? m[1] : null;
@@ -814,7 +824,7 @@ function detectSourceTable(sql) {
 
 // Todas las tablas del query (FROM + JOINs) — para FK-nav en resultados de join.
 function detectAllTables(sql) {
-  const clean = sql.replace(/;?\s*$/, '');
+  const clean = stripSqlComments(sql).replace(/;?\s*$/, '');
   const tables = [];
   const re = /(?:FROM|JOIN)\s+[`"']?(\w+)[`"']?/gi;
   let m;
