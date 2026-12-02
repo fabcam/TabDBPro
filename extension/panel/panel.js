@@ -707,6 +707,25 @@ async function checkHealth() {
       return;
     }
 
+    if (data.status === 'error') {
+      // Bridge vivo, pero la DB de la conexión activa no responde (p.ej. túnel
+      // SSH / VPN caído). NO es "bridge caído": cargamos igual el selector para
+      // poder cambiar a otra conexión que sí alcancemos.
+      isReadOnly = data.readOnly;
+      dbType = data.db?.type ?? dbType;
+      if (reconnecting) {
+        currentConnection = data.connection ?? '';
+        updateConnBadge(currentConnection, getConnColor(currentConnection));
+      }
+      const detail = data.db?.error ? ` (${data.db.error})` : '';
+      setStatus('disconnected', `⚠️ DB inalcanzable en "${data.connection}"${detail} — cambiá de conexión`);
+      if (!bridgeWasConnected) {
+        bridgeWasConnected = true;
+        connectionSelector.load(bridge);
+      }
+      return;
+    }
+
     isReadOnly = data.readOnly;
     dbType = data.db.type;
     const writeLabel = isReadOnly ? 'read-only' : '✎ write';

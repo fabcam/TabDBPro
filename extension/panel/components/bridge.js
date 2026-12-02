@@ -30,7 +30,23 @@ export class BridgeClient {
     return data;
   }
 
-  health()              { return this._fetch('/health'); }
+  async health() {
+    let res;
+    try {
+      res = await fetch(`${this.baseUrl}/health`, { headers: this._headers() });
+    } catch {
+      throw new Error('Cannot reach bridge at ' + this.baseUrl + '. Is it running?');
+    }
+    // El bridge responde 503 cuando ÉL está vivo pero la DB de la conexión activa
+    // no responde. Eso NO es "bridge caído": devolvemos el body igual (en vez de
+    // tirar excepción como _fetch) para que el panel pueda distinguir y seguir
+    // ofreciendo el selector de conexiones.
+    try {
+      return await res.json();
+    } catch {
+      throw new Error(`Bridge returned an invalid response (HTTP ${res.status}).`);
+    }
+  }
   configure(cfg)        { return this._fetch('/configure', { method: 'POST', body: JSON.stringify(cfg) }); }
   testSsh(ssh)          { return this._fetch('/test/ssh', { method: 'POST', body: JSON.stringify({ ssh }) }); }
   testDb(connection)    { return this._fetch('/test/db',  { method: 'POST', body: JSON.stringify({ connection }) }); }
