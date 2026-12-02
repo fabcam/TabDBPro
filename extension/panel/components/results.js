@@ -4,6 +4,17 @@
 // como expr y se manda parametrizado.
 const EXPR_FN = /^[A-Za-z_][A-Za-z0-9_]*\([^;()]*\)$/;
 
+// Las columnas json/jsonb llegan ya parseadas como objeto/array JS (mysql2 y pg
+// las deserializan). `String(obj)` daba "[object Object]"; las serializamos a
+// JSON para mostrarlas/editarlas como texto.
+function fmtCell(value) {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'object') {
+    try { return JSON.stringify(value); } catch { return String(value); }
+  }
+  return String(value);
+}
+
 export class ResultsTable {
   constructor(headEl, bodyEl) {
     this.head = headEl;
@@ -271,27 +282,28 @@ export class ResultsTable {
       return;
     }
 
-    td.title = String(value);
+    const display = fmtCell(value);
+    td.title = display;
     const fk = this._fkMap?.get(fieldName);
     const onFkClick = this._callbacks?.onFkClick;
 
     if (fk && onFkClick) {
       td.classList.add('td-fk');
       const span = document.createElement('span');
-      span.textContent = String(value);
+      span.textContent = display;
       td.appendChild(span);
 
       const btn = document.createElement('button');
       btn.className = 'fk-nav-btn';
       btn.textContent = '↗';
-      btn.title = `→ ${fk.refTable} where ${fk.refCol} = ${value}`;
+      btn.title = `→ ${fk.refTable} where ${fk.refCol} = ${display}`;
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         onFkClick(fk.refTable, fk.refCol, value);
       });
       td.appendChild(btn);
     } else {
-      td.textContent = String(value);
+      td.textContent = display;
     }
   }
 
@@ -403,8 +415,9 @@ export class ResultsTable {
       td.textContent = 'NULL';
       td.classList.add('null-cell');
     } else {
-      td.textContent = String(value);
-      td.title = String(value);
+      const display = fmtCell(value);
+      td.textContent = display;
+      td.title = display;
     }
   }
 
