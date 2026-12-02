@@ -69,7 +69,18 @@ The bridge starts on `http://localhost:47321`. No `.env` file needed — you con
 
 The status dot in the toolbar turns green when the bridge is reachable. If no connections are configured, the Settings modal opens automatically.
 
-### 3. Add a connection
+### 3. Paste the bridge token
+
+The bridge requires a token on every request except `/health`, so no other local process (another extension, a stray `curl`, a malicious npm package) can reach your databases through it. The token is generated automatically on first start and stored with `0600` permissions:
+
+| How you run the bridge | Where the token lives |
+|---|---|
+| `npm start` (dev) | `bridge/data/token` |
+| Installed as a service | `~/Library/Application Support/TabDBPro/data/token` — `scripts/install-service.sh` prints it at the end of the install |
+
+Open **⚙ Settings**, paste the token into the **Bridge token** field, and click **Save & Apply**. Until it's set, the status dot can still turn green (`/health` is unauthenticated) but any query returns `401 Missing or invalid bridge token`.
+
+### 4. Add a connection
 
 Click the **⚙ Settings** button, then **Add connection**. Fill in your database details and click **Apply**. The bridge receives the config and connects immediately.
 
@@ -153,9 +164,10 @@ Edit conditions in the modal, then click **▶ Run** or **Open in editor**.
 
 - **Bound to `127.0.0.1`** — not reachable from the network
 - **CORS restricted** — only accepts requests from `devtools://` and `chrome-extension://` origins
+- **Token-authenticated** — every request except `/health` requires `Authorization: Bearer <token>`; the 32-byte token is generated on first start and stored with `0600` permissions, so other local processes can't use the bridge even on `127.0.0.1`
 - **Read-only by default** — blocks `INSERT`, `UPDATE`, `DELETE`, `DROP`, and other write statements
-- **Two-layer read-only enforcement** — keyword blocklist + `SET default_transaction_read_only = on` at the PostgreSQL transaction level
-- **No credentials in the browser** — the extension never sees your database password
+- **Two-layer read-only enforcement** — a keyword blocklist (comment-aware, so `-- x`/`/* x */` can't smuggle a write past it) *plus* a real read-only transaction at the DB level: `BEGIN TRANSACTION READ ONLY` on PostgreSQL and `START TRANSACTION READ ONLY` on MySQL. The database itself rejects any write, even if a query slips past the keyword check
+- **Credentials pushed, not typed into the DB** — the bridge holds connection config only in memory; the extension stores it (passwords, SSH passphrase/key) in `chrome.storage.local`. ⚠️ That storage is **not yet encrypted at rest** — anyone with access to your Chrome profile can read it. At-rest encryption is on the roadmap
 
 ---
 
@@ -198,7 +210,8 @@ TabDB Pro/
 │   │   │   ├── schema.js           Connections, databases, tables, indexes routes
 │   │   │   └── test.js             POST /test/ssh and /test/db — connectivity checks
 │   │   └── security/
-│   │       └── guard.js            SQL keyword blocklist + localhost enforcement
+│   │       ├── guard.js            SQL keyword blocklist (comment-aware) + localhost/origin enforcement
+│   │       └── token.js            Bridge auth token — generate/persist (0600) + constant-time compare
 │   ├── .env.example
 │   └── package.json
 │
@@ -232,6 +245,7 @@ TabDB Pro/
 
 ## Roadmap
 
+- [ ] Encrypt stored connections at rest in `chrome.storage.local` (passphrase-locked)
 - [ ] Syntax highlighting (CodeMirror 6)
 - [ ] Export results as CSV / JSON
 - [ ] DELETE row from results (write mode)

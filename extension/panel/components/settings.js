@@ -73,6 +73,9 @@ export class Settings {
 
   get config() { return { connections: this._config.connections }; }
 
+  /** Token de auth del bridge (lo pega el usuario una vez). */
+  get token() { return this._config.token || ''; }
+
   async load() {
     const r = await chrome.storage.local.get(STORAGE_KEY);
     if (r[STORAGE_KEY]) this._config = r[STORAGE_KEY];
@@ -177,6 +180,34 @@ export class Settings {
       }
     }
     this._body.appendChild(section);
+
+    // ── Bridge token section ──
+    const tokenSection = el('div', 'settings-section');
+    const tokenHeader = el('div', 'settings-section-header');
+    tokenHeader.append(text('span', 'Bridge token', 'settings-section-title'));
+    tokenSection.appendChild(tokenHeader);
+
+    const tokenInput = input('password', this._config.token || '', 'Pegá el token del bridge');
+    tokenInput.classList.add('modal-input');
+    tokenInput.addEventListener('input', () => { this._config.token = tokenInput.value.trim(); });
+
+    const tokenEye = document.createElement('button');
+    tokenEye.type = 'button';
+    tokenEye.className = 'icon-btn pw-eye-btn';
+    tokenEye.title = 'Show/hide token';
+    tokenEye.innerHTML = SVG_EYE;
+    tokenEye.addEventListener('click', () => {
+      const show = tokenInput.type === 'password';
+      tokenInput.type = show ? 'text' : 'password';
+      tokenEye.innerHTML = show ? SVG_EYE_OFF : SVG_EYE;
+    });
+    const tokenWrap = el('div', 'settings-pw-wrap');
+    tokenWrap.append(tokenInput, tokenEye);
+    tokenSection.appendChild(tokenWrap);
+
+    const tokenHint = text('div', 'Requerido para conectar. Lo imprime scripts/install-service.sh al instalar el bridge.', 'settings-empty');
+    tokenSection.appendChild(tokenHint);
+    this._body.appendChild(tokenSection);
 
     // ── Footer ──
     const footer = el('div', 'settings-footer settings-footer-split');

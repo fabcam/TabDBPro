@@ -186,6 +186,7 @@ const settings = new Settings({
     clearTableMetaCache();
     showState('empty');
     resultsMeta.classList.add('hidden');
+    bridge.setToken(settings.token);   // el token pudo cambiar en Settings
     try { await bridge.configure(cfg); } catch {}
     await checkHealth();
   },
@@ -193,6 +194,7 @@ const settings = new Settings({
 document.getElementById('settings-modal-close').addEventListener('click', () => settings.close());
 btnSettings.addEventListener('click', () => settings.open());
 await settings.load();
+bridge.setToken(settings.token);
 
 // ── Network requests ──
 const nqModal = document.getElementById('nq-modal');

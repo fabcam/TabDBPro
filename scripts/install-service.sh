@@ -110,6 +110,15 @@ for i in $(seq 1 15); do
     echo "✅ Bridge corriendo como servicio en http://127.0.0.1:$PORT"
     echo "   /health → $(curl -s -m 2 "http://127.0.0.1:$PORT/health")"
     echo ""
+    TOKEN_FILE="$DATA_DIR/token"
+    if [[ -s "$TOKEN_FILE" ]]; then
+      echo "🔑 Bridge token (pegalo una vez en ⚙ Settings de la extensión):"
+      echo ""
+      echo "   $(cat "$TOKEN_FILE")"
+      echo ""
+      echo "   Sin este token la extensión no puede consultar la base."
+      echo ""
+    fi
     echo "   Arranca solo en cada login y se reinicia si crashea."
     echo "   Logs:   $LOG_OUT"
     echo "           $LOG_ERR"

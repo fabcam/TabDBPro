@@ -1,14 +1,24 @@
 export class BridgeClient {
   constructor(baseUrl) {
     this.baseUrl = baseUrl;
+    this.token = null;
+  }
+
+  /** Token de auth del bridge (lo setea el panel desde la config). */
+  setToken(token) { this.token = token || null; }
+
+  _headers(extra = {}) {
+    const h = { 'Content-Type': 'application/json', ...extra };
+    if (this.token) h['Authorization'] = `Bearer ${this.token}`;
+    return h;
   }
 
   async _fetch(path, options = {}) {
     let res;
     try {
       res = await fetch(`${this.baseUrl}${path}`, {
-        headers: { 'Content-Type': 'application/json' },
         ...options,
+        headers: { ...this._headers(), ...(options.headers || {}) },
       });
     } catch {
       throw new Error('Cannot reach bridge at ' + this.baseUrl + '. Is it running?');
@@ -53,7 +63,9 @@ export class BridgeClient {
   async dumpDatabase(name) {
     let res;
     try {
-      res = await fetch(`${this.baseUrl}/databases/${encodeURIComponent(name)}/dump`);
+      res = await fetch(`${this.baseUrl}/databases/${encodeURIComponent(name)}/dump`, {
+        headers: this._headers(),
+      });
     } catch {
       throw new Error('Cannot reach bridge at ' + this.baseUrl + '. Is it running?');
     }

@@ -7,6 +7,7 @@ import { schemaRoutes } from './routes/schema.js';
 import { configureRoutes } from './routes/configure.js';
 import { testRoutes } from './routes/test.js';
 import { checkLocalhost } from './security/guard.js';
+import { getToken, tokenMatches, TOKEN_PATH } from './security/token.js';
 import { closePool } from './db/pool.js';
 
 (async () => {
@@ -38,6 +39,27 @@ import { closePool } from './db/pool.js';
       checkLocalhost(req);
     } catch (err) {
       reply.status(403).send({ ok: false, error: err.message });
+    }
+  });
+
+  // Token de auth: el filtro por IP no distingue a la extensión de cualquier otro
+  // proceso local. Exigimos `Authorization: Bearer <token>` en todas las rutas
+  // salvo /health (para que la extensión pueda detectar el bridge sin token) y
+  // los preflight OPTIONS de CORS (que no llevan Authorization).
+  getToken(); // asegura que el token exista en disco al arrancar
+  fastify.log.info(`[auth] Bridge token activo (${TOKEN_PATH})`);
+  fastify.addHook('onRequest', async (req, reply) => {
+    if (req.method === 'OPTIONS') return;
+    if (req.url.split('?')[0] === '/health') return;
+
+    const auth = req.headers.authorization || '';
+    const presented = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+    if (!tokenMatches(presented)) {
+      reply.status(401).send({
+        ok: false,
+        code: 'UNAUTHORIZED',
+        error: 'Missing or invalid bridge token. Pegá el token del bridge en ⚙ Settings (lo imprime scripts/install-service.sh).',
+      });
     }
   });
 

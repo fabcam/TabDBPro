@@ -1,3 +1,9 @@
+// Una celda editada se trata como expresión SQL cruda (sin parametrizar) solo si
+// es UNA llamada a función simple: nombre + paréntesis con argumentos que no
+// contengan `;` ni paréntesis anidados. Así `f(1); DROP TABLE x -- )` NO califica
+// como expr y se manda parametrizado.
+const EXPR_FN = /^[A-Za-z_][A-Za-z0-9_]*\([^;()]*\)$/;
+
 export class ResultsTable {
   constructor(headEl, bodyEl) {
     this.head = headEl;
@@ -293,7 +299,7 @@ export class ResultsTable {
     if (raw.trim() === '') return { kind: 'param', value: null };
     const v = raw.trim();
     if (/^null$/i.test(v)) return { kind: 'param', value: null };
-    if (/^\w+\(.*\)$/.test(v) || /^(CURRENT_TIMESTAMP|CURRENT_DATE|CURRENT_TIME)$/i.test(v))
+    if (EXPR_FN.test(v) || /^(CURRENT_TIMESTAMP|CURRENT_DATE|CURRENT_TIME)$/i.test(v))
       return { kind: 'expr', value: v };
     return { kind: 'param', value: raw };
   }
@@ -301,7 +307,7 @@ export class ResultsTable {
   _applyValueStyles(inp) {
     const v = inp.value.trim();
     const isNull = /^null$/i.test(v);
-    const isExpr = !isNull && (/^\w+\(.*\)$/.test(v) || /^(CURRENT_TIMESTAMP|CURRENT_DATE|CURRENT_TIME)$/i.test(v));
+    const isExpr = !isNull && (EXPR_FN.test(v) || /^(CURRENT_TIMESTAMP|CURRENT_DATE|CURRENT_TIME)$/i.test(v));
     inp.classList.toggle('is-null', isNull);
     inp.classList.toggle('is-expr', isExpr);
   }
